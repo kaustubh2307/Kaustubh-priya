@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>निमंत्रण पाठवा – Phonebook Tool</title>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--red:#A8201A;--deep:#8E1A15;--bg:#FDF3EF;--line:#E7C9CF}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Mukta',system-ui,sans-serif;background:var(--bg);color:#3a1b1b}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{max-width:860px;margin:0 auto;padding:20px 16px 80px}
+h1{font-size:24px;color:var(--deep);margin:6px 0 2px}
+.sub{margin:0 0 18px;font-size:14px;color:#7a4a4a}
+.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.box h2{font-size:16px;margin:0 0 8px;color:var(--deep)}
+label{font-size:13px;font-weight:500;display:block;margin:8px 0 4px}
+input[type=text],textarea{width:100%;font:15px 'Mukta',sans-serif;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fffdfc}
+textarea{min-height:110px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:700 14px 'Mukta',sans-serif;border:0;border-radius:22px;padding:9px 18px;cursor:pointer;background:var(--deep);color:#fff;text-decoration:none;display:inline-block}
+.btn.alt{background:#fff;color:var(--deep);border:1.5px solid var(--deep)}
+.btn.wa{background:#1f9d55}
+.hint{font-size:12.5px;color:#8a5a5a;margin:6px 0 0;line-height:1.5}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:12px;color:#8a5a5a;font-weight:500}
+tr.done td{opacity:.5}
+td.num{color:#8a5a5a;width:36px}
+.bad{color:#b00020;font-size:12px}
+#count{font-size:13px;margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>निमंत्रण पाठवा</h1>
+  <p class="sub">Upload your phonebook, get a personal invitation link and a WhatsApp button for every guest. Your contacts stay in this browser; nothing is uploaded anywhere.</p>
+
+  <div class="box">
+    <h2>1. Invitation link</h2>
+    <label for="base">Paste the public link of the invitation page</label>
+    <input id="base" type="text" placeholder="https://claude.ai/artifact/…" autocomplete="off">
+    <p class="hint">Share the invitation page first (from its Share menu), then paste its link here. Any old “#…” part is removed automatically.</p>
+  </div>
+
+  <div class="box">
+    <h2>2. Contacts</h2>
+    <div class="row">
+      <input id="file" type="file" accept=".csv,.tsv,.txt,.vcf">
+      <button class="btn alt" id="sample" type="button">Try sample</button>
+    </div>
+    <p class="hint">Accepts CSV (columns like <b>name, phone</b>) or a VCF export from your phone. Marathi names show in Marathi in the greeting. Or paste one per line below, as <b>नाव, 9812345678</b>.</p>
+    <textarea id="paste" placeholder="रमेश काका, 9812345678&#10;सुनिता मावशी, 9876543210"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn" id="load" type="button">Load pasted list</button></div>
+  </div>
+
+  <div class="box">
+    <h2>3. Message</h2>
+    <textarea id="tpl"></textarea>
+    <p class="hint">Use <b>{name}</b> for the guest's name and <b>{link}</b> for their personal link.</p>
+  </div>
+
+  <div class="box">
+    <h2>4. Send</h2>
+    <div class="row">
+      <button class="btn alt" id="copyAll" type="button">Copy all links</button>
+      <button class="btn alt" id="reset" type="button">Clear “sent” ticks</button>
+    </div>
+    <div id="count"></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Name</th><th>Phone</th><th></th><th>Sent</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <p class="hint">Tap <b>WhatsApp</b> → WhatsApp opens with the message ready → press Send there → come back and tick “Sent”. Sending to many people at once can get a number blocked, so send in small batches.</p>
+  </div>
+</main>
+
+<script>
+var contacts=[];
+var tpl=document.getElementById('tpl');
+tpl.value='सप्रेम निमंत्रण! {name},\nआमच्या कौस्तुभ व प्रिया यांच्या शुभविवाहाचे निमंत्रण पाहण्यासाठी खालील लिंक उघडा 👇\n{link}\n\nदि. २७ डिसेंबर २०२६ | विराज मंगल कार्यालय, पारगांव, खंडाळा\nआपण अगत्य यावे.';
+
+function toHex(s){var b=new TextEncoder().encode(s),o='';for(var i=0;i<b.length;i++)o+=('0'+b[i].toString(16)).slice(-2);return o}
+function baseUrl(){var v=document.getElementById('base').value.trim();return v.replace(/#.*$/,'')}
+function linkFor(n){var b=baseUrl();return b?b+'#g'+toHex(n):''}
+function normPhone(p){
+  var d=String(p||'').replace(/\D/g,'');
+  if(d.length===10)return '91'+d;
+  if(d.length===11&&d[0]==='0')return '91'+d.slice(1);
+  return d;
+}
+function validPhone(p){return p.length>=11&&p.length<=15}
+
+/* --- parsing --- */
+function splitLine(l){var sep=l.indexOf('\t')>-1?'\t':(l.indexOf(';')>-1?';':',');
+  var out=[],cur='',q=false;
+  for(var i=0;i<l.length;i++){var ch=l[i];
+    if(ch==='"'){q=!q}else if(ch===sep&&!q){out.push(cur.trim());cur=''}else cur+=ch}
+  out.push(cur.trim());return out}
+function parseText(t){
+  var lines=t.replace(/\r/g,'').split('\n').filter(function(x){return x.trim()});
+  if(!lines.length)return [];
+  var rows=lines.map(splitLine),ni=-1,pi=-1,start=0;
+  var head=rows[0].map(function(x){return x.toLowerCase()});
+  head.forEach(function(h,i){
+    if(ni<0&&/(name|नाव|नांव)/.test(h))ni=i;
+    if(pi<0&&/(phone|mobile|mob|number|contact|फोन|मोबाईल|क्रमांक)/.test(h))pi=i;});
+  if(ni>=0||pi>=0)start=1;
+  var out=[];
+  for(var r=start;r<rows.length;r++){var c=rows[r],n=undefined,p=undefined;
+    if(ni>=0&&pi>=0){n=c[ni];p=c[pi]}
+    else{ for(var i=0;i<c.length;i++){var dg=c[i].replace(/\D/g,'');
+        if(!p&&dg.length>=10&&dg.length/Math.max(c[i].length,1)>.6)p=c[i];else if(!n&&c[i]&&!/^[\d\s+()-]+$/.test(c[i]))n=c[i];} }
+    if(n||p)out.push({name:(n||'').trim(),phone:normPhone(p)});}
+  return out;
+}
+function parseVcf(t){
+  var out=[];t.replace(/\r/g,'').split(/BEGIN:VCARD/i).forEach(function(b){
+    var fn=(b.match(/^FN[^:]*:(.*)$/mi)||[])[1];var tel=(b.match(/^TEL[^:]*:(.*)$/mi)||[])[1];
+    if(fn||tel)out.push({name:(fn||'').trim(),phone:normPhone(tel)});});
+  return out;
+}
+function setContacts(list){
+  var seen={};contacts=list.filter(function(c){if(!c.name&&!c.phone)return false;var k=c.phone||c.name;if(seen[k])return false;seen[k]=1;return true});
+  render();
+}
+
+/* --- sent ticks (this browser only) --- */
+function getSent(){try{return JSON.parse(localStorage.getItem('sentTicks')||'{}')}catch(e){return {}}}
+function setSent(o){try{localStorage.setItem('sentTicks',JSON.stringify(o))}catch(e){}}
+
+function msgFor(c){return tpl.value.replace(/\{name\}/g,c.name||'').replace(/\{link\}/g,linkFor(c.name||''))}
+
+function render(){
+  var tb=document.getElementById('rows'),sent=getSent();tb.innerHTML='';
+  var ok=0,done=0;
+  contacts.forEach(function(c,i){
+    var tr=document.createElement('tr'),key=c.phone||c.name;
+    if(sent[key]){tr.className='done';done++}
+    function td(txt,cls){var t=document.createElement('td');if(cls)t.className=cls;t.textContent=txt;tr.appendChild(t);return t}
+    td(i+1,'num');td(c.name||'—');
+    var pt=td(c.phone?'+'+c.phone:'—');
+    var act=document.createElement('td');
+    if(validPhone(c.phone||'')&&baseUrl()&&c.name){
+      var a=document.createElement('a');a.className='btn wa';a.textContent='WhatsApp';a.target='_blank';a.rel='noopener';
+      a.href='https://wa.me/'+c.phone+'?text='+encodeURIComponent(msgFor(c));act.appendChild(a);ok++;
+    }else{var s=document.createElement('span');s.className='bad';
+      s.textContent=!baseUrl()?'paste link in step 1':(!c.name?'name missing':'check phone');act.appendChild(s)}
+    tr.appendChild(act);
+    var st=document.createElement('td');var cb=document.createElement('input');cb.type='checkbox';cb.checked=!!sent[key];
+    cb.addEventListener('change',function(){var o=getSent();if(cb.checked)o[key]=1;else delete o[key];setSent(o);render()});
+    st.appendChild(cb);tr.appendChild(st);tb.appendChild(tr);
+  });
+  document.getElementById('count').textContent=contacts.length?(contacts.length+' contacts · '+ok+' ready · '+done+' sent'):'No contacts loaded yet.';
+}
+
+/* --- events --- */
+document.getElementById('file').addEventListener('change',function(e){
+  var f=e.target.files[0];if(!f)return;var rd=new FileReader();
+  rd.onload=function(){var t=String(rd.result);setContacts(/BEGIN:VCARD/i.test(t)?parseVcf(t):parseText(t))};
+  rd.readAsText(f,'utf-8');
+});
+document.getElementById('load').addEventListener('click',function(){setContacts(parseText(document.getElementById('paste').value))});
+document.getElementById('sample').addEventListener('click',function(){
+  document.getElementById('paste').value='रमेश काका, 9812345678\nसुनिता मावशी, 9876543210\nप्रशांत पवार, 9000000001';
+  setContacts(parseText(document.getElementById('paste').value));
+});
+document.getElementById('base').addEventListener('input',render);
+tpl.addEventListener('input',render);
+document.getElementById('reset').addEventListener('click',function(){setSent({});render()});
+document.getElementById('copyAll').addEventListener('click',function(){
+  var txt=contacts.map(function(c){return (c.name||'')+'\t'+(c.phone?'+'+c.phone:'')+'\t'+linkFor(c.name||'')}).join('\n');
+  var b=this;
+  function ok(){b.textContent='Copied ✔';setTimeout(function(){b.textContent='Copy all links'},1500)}
+  try{navigator.clipboard.writeText(txt).then(ok,function(){window.prompt&&0})}catch(e){}
+});
+render();
+</script>
+</body>
+</html>
